@@ -1,5 +1,8 @@
 package me.mrvoidx.onlyflags;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.logging.Level;
@@ -22,6 +25,7 @@ public final class OnlyFlags extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        refreshConfig();
 
         manager = new FlagManager(this);
         manager.start();
@@ -40,6 +44,20 @@ public final class OnlyFlags extends JavaPlugin implements Listener {
         if (getConfig().getString("mineskin-api-key", "").isBlank()) {
             getLogger().info("No MineSkin API key set - this works, but MineSkin applies strict limits. "
                     + "Free keys: https://account.mineskin.org/keys");
+        }
+    }
+
+    private void refreshConfig() {
+        try (InputStream template = getResource("config.yml")) {
+            if (template == null) {
+                return;
+            }
+            String text = new String(template.readAllBytes(), StandardCharsets.UTF_8);
+            if (ConfigUpdater.update(getDataFolder().toPath().resolve("config.yml"), text, getLogger())) {
+                reloadConfig();
+            }
+        } catch (IOException e) {
+            getLogger().log(Level.WARNING, "Could not check config.yml for new options", e);
         }
     }
 
@@ -90,7 +108,13 @@ public final class OnlyFlags extends JavaPlugin implements Listener {
                         sender.sendMessage(PREFIX + line);
                     }
                 }
-                default -> sender.sendMessage(PREFIX + "Usage: /" + label + " <status|reload>");
+                case "top" -> {
+                    String period = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "week";
+                    for (String line : manager.topLines(period)) {
+                        sender.sendMessage(PREFIX + line);
+                    }
+                }
+                default -> sender.sendMessage(PREFIX + "Usage: /" + label + " <status|top|reload>");
             }
         } catch (Exception e) {
             getLogger().log(Level.WARNING, "Command failed", e);
@@ -101,9 +125,16 @@ public final class OnlyFlags extends JavaPlugin implements Listener {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1 && sender.hasPermission("onlyflags.admin")) {
+        if (!sender.hasPermission("onlyflags.admin")) {
+            return List.of();
+        }
+        if (args.length == 1) {
             String typed = args[0].toLowerCase(Locale.ROOT);
-            return List.of("status", "reload").stream().filter(s -> s.startsWith(typed)).toList();
+            return List.of("status", "top", "reload").stream().filter(s -> s.startsWith(typed)).toList();
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("top")) {
+            String typed = args[1].toLowerCase(Locale.ROOT);
+            return List.of("day", "week", "month", "all").stream().filter(s -> s.startsWith(typed)).toList();
         }
         return List.of();
     }

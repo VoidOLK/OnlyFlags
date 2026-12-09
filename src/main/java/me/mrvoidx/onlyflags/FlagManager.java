@@ -2,8 +2,6 @@ package me.mrvoidx.onlyflags;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.io.Reader;
-import java.io.Writer;
 import java.net.InetSocketAddress;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
@@ -74,6 +72,9 @@ final class FlagManager {
     private final Map<UUID, Known> known = new ConcurrentHashMap<>();
     private final AtomicBoolean knownDirty = new AtomicBoolean();
     private final Object saveLock = new Object();
+    private final Stats stats;
+    private final Map<String, String> tags = new ConcurrentHashMap<>();
+    private volatile boolean statsEnabled = true;
 
     private final Deque<String> queue = new ConcurrentLinkedDeque<>();
     private final Set<String> pending = ConcurrentHashMap.newKeySet();
@@ -89,6 +90,7 @@ final class FlagManager {
         Path dir = plugin.getDataFolder().toPath();
         this.cacheFile = dir.resolve("cache.properties");
         this.knownFile = dir.resolve("players.properties");
+        this.stats = new Stats(dir.resolve("stats.properties"), log);
 
         this.http = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
@@ -106,6 +108,8 @@ final class FlagManager {
         fallbackText = config.getString("fallback-text", "");
         protectColor = !"false".equalsIgnoreCase(config.getString("protect-flag-color", "true"));
         remember = !"false".equalsIgnoreCase(config.getString("remember-players", "true"));
+        statsEnabled = !"false".equalsIgnoreCase(config.getString("statistics", "true"));
+        rebuildTags();
 
         String key = config.getString("mineskin-api-key", "").trim();
         apiKeySet = !key.isBlank();
@@ -123,6 +127,7 @@ final class FlagManager {
 
     void start() {
         loadCache();
+        stats.load();
         if (remember) {
             loadKnown();
             knownLoaded = true;
@@ -178,6 +183,7 @@ final class FlagManager {
         if (wait > 1_000 && !pending.isEmpty()) {
             out.add("Next MineSkin request in: " + (wait / 1_000) + "s");
         }
+        out.add("Statistics: " + (statsEnabled ? "on" : "off") + ", " + stats.playersToday() + " player(s) counted today");
         out.add("Players tracked: " + players.size() + (remember ? " (remembered: " + known.size() + ")" : ""));
         out.add("MineSkin API key: " + (apiKeySet ? "set" : "not set (strict limits)"));
         return out;
@@ -188,6 +194,7 @@ final class FlagManager {
         worker.shutdownNow();
         io.shutdownNow();
         saveKnown();
+        stats.save();
     }
 
     void track(Player player) {
@@ -201,6 +208,7 @@ final class FlagManager {
         Known remembered = remember ? known.get(id) : null;
         if (remembered != null && System.currentTimeMillis() - remembered.at() < COUNTRY_TTL_MS) {
             players.put(id, remembered.code());
+            count(id, remembered.code());
             ensure(remembered.code());
             return;
         }
@@ -219,6 +227,7 @@ final class FlagManager {
                     }
                     if (online.contains(id)) {
                         players.put(id, country);
+                        count(id, country);
                     }
                     ensure(country);
                 } catch (Exception e) {
@@ -244,16 +253,91 @@ final class FlagManager {
     }
 
     String tag(UUID id) {
-        String country = id == null ? null : players.get(id);
-        String hash = country == null ? null : hashes.get(country);
-        if (hash == null) {
-            hash = hashes.get(UNKNOWN);
+        String code = id == null ? null : players.get(id);
+        String tag = code == null ? null : tags.get(code);
+        if (tag == null) {
+            tag = tags.get(UNKNOWN);
         }
-        if (hash == null) {
-            return fallbackText;
-        }
+        return tag == null ? fallbackText : tag;
+    }
+
+    private String buildTag(String hash) {
         String head = "<head_texture:" + hash + ">";
         return protectColor ? "<white>" + head + "</white>" : head;
+    }
+
+    private void rebuildTag(String code) {
+        String hash = hashes.get(code);
+        if (hash != null) {
+            tags.put(code, buildTag(hash));
+        }
+    }
+
+    private void rebuildTags() {
+        for (String code : hashes.keySet()) {
+            rebuildTag(code);
+        }
+    }
+
+    private void count(UUID id, String country) {
+        if (statsEnabled) {
+            stats.record(id, country);
+        }
+    }
+
+    List<String> topLines(String period) {
+        int days;
+        String label;
+        switch (period) {
+            case "day", "today" -> {
+                days = 1;
+                label = "today";
+            }
+            case "week" -> {
+                days = 7;
+                label = "last 7 days";
+            }
+            case "month" -> {
+                days = 30;
+                label = "last 30 days";
+            }
+            case "all" -> {
+                days = Stats.KEEP_DAYS;
+                label = "all time";
+            }
+            default -> {
+                return List.of("Usage: /onlyflags top [day|week|month|all]");
+            }
+        }
+        List<Stats.Entry> entries = stats.top(days);
+        int total = 0;
+        for (Stats.Entry entry : entries) {
+            total += entry.count();
+        }
+        if (total == 0) {
+            return List.of("No statistics for " + label + " yet.");
+        }
+        List<String> out = new ArrayList<>();
+        out.add("Top countries, " + label + " (each player counted once per day, UTC):");
+        int shown = Math.min(10, entries.size());
+        for (int i = 0; i < shown; i++) {
+            Stats.Entry entry = entries.get(i);
+            out.add(String.format(Locale.ROOT, "%d. %s - %d (%.0f%%)",
+                    i + 1, countryName(entry.code()), entry.count(), 100.0 * entry.count() / total));
+        }
+        if (entries.size() > shown) {
+            out.add("... and " + (entries.size() - shown) + " more");
+        }
+        out.add("Total: " + total);
+        return out;
+    }
+
+    private static String countryName(String code) {
+        if (UNKNOWN.equals(code)) {
+            return "Unknown";
+        }
+        String name = Locale.of("", code).getDisplayCountry(Locale.ENGLISH);
+        return name.isBlank() || name.equals(code) ? code : name + " (" + code + ")";
     }
 
     private void ensure(String code) {
@@ -281,6 +365,7 @@ final class FlagManager {
                 ensure(code);
             }
             saveKnown();
+            stats.save();
         } catch (Exception e) {
             log.log(Level.WARNING, "Maintenance task failed", e);
         }
@@ -335,6 +420,7 @@ final class FlagManager {
         MineSkinClient.Result result = mineSkin.generate(png, "OnlyFlags-" + code);
         if (result.hash() != null) {
             hashes.put(code, result.hash());
+            rebuildTag(code);
             pending.remove(code);
             attempts.remove(code);
             saveCache();
@@ -373,9 +459,9 @@ final class FlagManager {
         if (!Files.exists(cacheFile)) {
             return;
         }
-        Properties props = new Properties();
-        try (Reader reader = Files.newBufferedReader(cacheFile)) {
-            props.load(reader);
+        Properties props;
+        try {
+            props = PropertiesIo.load(cacheFile);
         } catch (IOException e) {
             log.warning("Could not read cache.properties: " + e.getMessage());
             return;
@@ -386,6 +472,7 @@ final class FlagManager {
                 hashes.put(key.trim().toUpperCase(Locale.ROOT), value);
             }
         }
+        rebuildTags();
         log.info("Loaded " + hashes.size() + " cached flag texture(s).");
     }
 
@@ -393,10 +480,7 @@ final class FlagManager {
         Properties props = new Properties();
         props.putAll(hashes);
         try {
-            Files.createDirectories(cacheFile.getParent());
-            try (Writer writer = Files.newBufferedWriter(cacheFile)) {
-                props.store(writer, "OnlyFlags texture cache (country = texture hash). Delete a line to regenerate it.");
-            }
+            PropertiesIo.save(cacheFile, props, "OnlyFlags texture cache (country = texture hash). Delete a line to regenerate it.");
         } catch (IOException e) {
             log.warning("Could not write cache.properties: " + e.getMessage());
         }
@@ -406,9 +490,9 @@ final class FlagManager {
         if (!Files.exists(knownFile)) {
             return;
         }
-        Properties props = new Properties();
-        try (Reader reader = Files.newBufferedReader(knownFile)) {
-            props.load(reader);
+        Properties props;
+        try {
+            props = PropertiesIo.load(knownFile);
         } catch (IOException e) {
             log.warning("Could not read players.properties: " + e.getMessage());
             return;
@@ -442,10 +526,7 @@ final class FlagManager {
             Properties props = new Properties();
             known.forEach((id, entry) -> props.setProperty(id.toString(), entry.code() + ":" + entry.at()));
             try {
-                Files.createDirectories(knownFile.getParent());
-                try (Writer writer = Files.newBufferedWriter(knownFile)) {
-                    props.store(writer, "OnlyFlags remembered countries (uuid = country:timestamp). No IPs stored. Delete to forget everyone.");
-                }
+                PropertiesIo.save(knownFile, props, "OnlyFlags remembered countries (uuid = country:timestamp). No IPs stored. Delete to forget everyone.");
             } catch (IOException e) {
                 knownDirty.set(true);
                 log.warning("Could not write players.properties: " + e.getMessage());

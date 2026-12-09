@@ -1,15 +1,32 @@
 package me.mrvoidx.onlyflags;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.OfflinePlayer;
 
 final class FlagExpansion extends PlaceholderExpansion {
-    private final OnlyFlags plugin;
+    private final String version;
     private final FlagManager manager;
 
     FlagExpansion(OnlyFlags plugin, FlagManager manager) {
-        this.plugin = plugin;
+        this.version = readVersion(plugin);
         this.manager = manager;
+    }
+
+    private static String readVersion(OnlyFlags plugin) {
+        try (InputStream in = plugin.getResource("plugin.yml")) {
+            if (in != null) {
+                for (String line : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\r?\n")) {
+                    if (line.startsWith("version:")) {
+                        return line.substring("version:".length()).trim().replace("'", "").replace("\"", "");
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+        }
+        return "unknown";
     }
 
     @Override
@@ -24,7 +41,7 @@ final class FlagExpansion extends PlaceholderExpansion {
 
     @Override
     public String getVersion() {
-        return plugin.getDescription().getVersion();
+        return version;
     }
 
     @Override

@@ -26,3 +26,7 @@ remember-players: true
 # Two-letter codes, e.g. [PL, DE, US, GB, FR]. Each new country uses one MineSkin credit
 # and one request every few seconds. Leave empty to create flags only when a player needs one.
 pregenerate: []
+
+# Count players per country (once per player per day, UTC) for /onlyflags top.
+# Only dates, country codes and counts are stored - never players or IP addresses.
+statistics: true

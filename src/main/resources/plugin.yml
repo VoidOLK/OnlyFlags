@@ -9,8 +9,8 @@ softdepend: [TAB]
 folia-supported: true
 commands:
   onlyflags:
-    description: Show OnlyFlags status or reload its config
-    usage: /onlyflags <status|reload>
+    description: Show OnlyFlags status, country statistics, or reload its config
+    usage: /onlyflags <status|top|reload>
     permission: onlyflags.admin
 permissions:
   onlyflags.admin:
