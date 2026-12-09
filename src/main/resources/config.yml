@@ -1,0 +1,28 @@
+# OnlyFlags configuration
+
+# MineSkin API key (free: https://account.mineskin.org/keys).
+# Optional, but strongly recommended - without a key MineSkin applies very strict limits.
+mineskin-api-key: ""
+
+# Country used when a player's country cannot be detected (local/LAN IPs, lookup failure).
+# Two-letter code such as "PL". Leave empty to show the neutral fallback head instead.
+default-country: ""
+
+# Text returned by %onlyflags_flag% while no head texture exists yet at all
+# (only possible in the first seconds after the very first start). Leave empty for nothing.
+fallback-text: ""
+
+# Stops your group/prefix color (&c, #ff0000, ...) from tinting the flag head and changing its colors.
+# Uses MiniMessage tags, which TAB understands on Paper/Folia by default.
+# Set to false only if you see raw "<white>" text in the tablist.
+protect-flag-color: true
+
+# Remember each player's detected country (UUID -> country, in players.properties; no IP addresses
+# are stored) for 7 days, so reconnecting players skip the lookup and get their flag instantly.
+# Set to false to store nothing about players.
+remember-players: true
+
+# Flags to create at startup so players from these countries never see the grey head.
+# Two-letter codes, e.g. [PL, DE, US, GB, FR]. Each new country uses one MineSkin credit
+# and one request every few seconds. Leave empty to create flags only when a player needs one.
+pregenerate: []
