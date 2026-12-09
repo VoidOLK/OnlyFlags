@@ -1,0 +1,57 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Verify tag matches project version
+        run: |
+          VERSION=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' pom.xml | head -1)
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match pom.xml version $VERSION"
+            exit 1
+          fi
+
+      - name: Extract release notes
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v h="## $VERSION" '{ sub(/\r$/, "") } $0 == h { found = 1; next } /^## / { found = 0 } found' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "No section '## $VERSION' found in CHANGELOG.md"
+            exit 1
+          fi
+
+      - name: Build
+        run: mvn -B -ntp clean package
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: OnlyFlags ${{ github.ref_name }}
+          body_path: notes.md
+          files: target/OnlyFlags-*.jar
+          prerelease: ${{ contains(github.ref_name, '-') }}
+
+      - name: Publish to Modrinth
+        if: ${{ vars.MODRINTH_PROJECT != '' }}
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          MODRINTH_PROJECT: ${{ vars.MODRINTH_PROJECT }}
+          GAME_VERSIONS: ${{ vars.MODRINTH_GAME_VERSIONS }}
+          LOADERS: ${{ vars.MODRINTH_LOADERS }}
+        run: bash .github/scripts/publish-modrinth.sh
