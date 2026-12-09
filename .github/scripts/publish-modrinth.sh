@@ -24,6 +24,23 @@ esac
 
 UA="VoidOLK/OnlyFlags/$VERSION (github.com/VoidOLK/OnlyFlags)"
 
+KNOWN=$(curl -fsS -A "$UA" "$API/v2/tag/game_version" | jq -r '.[].version') || KNOWN=""
+if [ -n "$KNOWN" ]; then
+  VALID=()
+  for v in $(tr ',' ' ' <<< "$GAME_VERSIONS"); do
+    if grep -qxF -- "$v" <<< "$KNOWN"; then
+      VALID+=("$v")
+    else
+      echo "Skipping game version '$v': Modrinth does not know it"
+    fi
+  done
+  if [ ${#VALID[@]} -eq 0 ]; then
+    echo "None of the configured game versions exist on Modrinth"
+    exit 1
+  fi
+  GAME_VERSIONS=$(IFS=,; echo "${VALID[*]}")
+fi
+
 PROJECT_JSON=$(curl -fsS -A "$UA" "$API/v2/project/$MODRINTH_PROJECT") || {
   echo "Could not find the Modrinth project '$MODRINTH_PROJECT'. Check the MODRINTH_PROJECT variable."
   exit 1
