@@ -30,3 +30,7 @@ pregenerate: []
 # Count players per country (once per player per day, UTC) for /onlyflags top.
 # Only dates, country codes and counts are stored - never players or IP addresses.
 statistics: true
+
+# Check Modrinth for new versions every 12 hours. Only the plugin version is sent.
+# Players with the onlyflags.update permission are told on join. Set to false to disable.
+update-checker: true

@@ -9,10 +9,22 @@ softdepend: [TAB]
 folia-supported: true
 commands:
   onlyflags:
-    description: Show OnlyFlags status, country statistics, or reload its config
-    usage: /onlyflags <status|top|reload>
-    permission: onlyflags.admin
+    description: OnlyFlags status, statistics, menu and country tools
+    usage: /onlyflags <status|top|lookup|set|reset|menu|hide|show|reload>
 permissions:
   onlyflags.admin:
-    description: Use /onlyflags
+    description: Use the OnlyFlags admin commands
     default: op
+    children:
+      onlyflags.menu: true
+      onlyflags.update: true
+      onlyflags.hide: true
+  onlyflags.menu:
+    description: Open the top-countries menu
+    default: op
+  onlyflags.update:
+    description: Get notified about new versions on join
+    default: op
+  onlyflags.hide:
+    description: Hide your own flag with /onlyflags hide
+    default: true

@@ -50,6 +50,10 @@ final class FlagManager {
     private record Known(String code, long at) {
     }
 
+    enum Source {
+        OVERRIDE, DETECTED, REMEMBERED, DEFAULT_COUNTRY, UNDETECTED
+    }
+
     private final Logger log;
     private final HttpClient http;
     private final GeoIp geo;
@@ -73,6 +77,9 @@ final class FlagManager {
     private final AtomicBoolean knownDirty = new AtomicBoolean();
     private final Object saveLock = new Object();
     private final Stats stats;
+    private final UuidStore overrides;
+    private final UuidStore hidden;
+    private final Map<UUID, Source> sources = new ConcurrentHashMap<>();
     private final Map<String, String> tags = new ConcurrentHashMap<>();
     private volatile boolean statsEnabled = true;
 
@@ -91,6 +98,8 @@ final class FlagManager {
         this.cacheFile = dir.resolve("cache.properties");
         this.knownFile = dir.resolve("players.properties");
         this.stats = new Stats(dir.resolve("stats.properties"), log);
+        this.overrides = new UuidStore(dir.resolve("overrides.properties"), log, "country overrides");
+        this.hidden = new UuidStore(dir.resolve("hidden.properties"), log, "players who hid their flag");
 
         this.http = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
@@ -128,6 +137,8 @@ final class FlagManager {
     void start() {
         loadCache();
         stats.load();
+        overrides.load();
+        hidden.load();
         if (remember) {
             loadKnown();
             knownLoaded = true;
@@ -184,6 +195,7 @@ final class FlagManager {
             out.add("Next MineSkin request in: " + (wait / 1_000) + "s");
         }
         out.add("Statistics: " + (statsEnabled ? "on" : "off") + ", " + stats.playersToday() + " player(s) counted today");
+        out.add("Overrides: " + overrides.size() + ", hidden flags: " + hidden.size());
         out.add("Players tracked: " + players.size() + (remember ? " (remembered: " + known.size() + ")" : ""));
         out.add("MineSkin API key: " + (apiKeySet ? "set" : "not set (strict limits)"));
         return out;
@@ -195,6 +207,8 @@ final class FlagManager {
         io.shutdownNow();
         saveKnown();
         stats.save();
+        overrides.save();
+        hidden.save();
     }
 
     void track(Player player) {
@@ -205,9 +219,17 @@ final class FlagManager {
         String ip = ipOf(player);
         online.add(id);
 
+        String forced = overrides.get(id);
+        if (forced != null) {
+            assign(id, forced, Source.OVERRIDE);
+            count(id, forced);
+            ensure(forced);
+            return;
+        }
+
         Known remembered = remember ? known.get(id) : null;
         if (remembered != null && System.currentTimeMillis() - remembered.at() < COUNTRY_TTL_MS) {
-            players.put(id, remembered.code());
+            assign(id, remembered.code(), Source.REMEMBERED);
             count(id, remembered.code());
             ensure(remembered.code());
             return;
@@ -217,16 +239,27 @@ final class FlagManager {
             io.execute(() -> {
                 try {
                     String detected = geo.lookup(ip);
-                    String country = detected;
-                    if (country == null) {
-                        country = remembered != null ? remembered.code()
-                                : defaultCountry.isEmpty() ? UNKNOWN : defaultCountry;
-                    } else if (remember) {
-                        known.put(id, new Known(detected, System.currentTimeMillis()));
-                        knownDirty.set(true);
+                    String country;
+                    Source source;
+                    if (detected != null) {
+                        country = detected;
+                        source = Source.DETECTED;
+                        if (remember) {
+                            known.put(id, new Known(detected, System.currentTimeMillis()));
+                            knownDirty.set(true);
+                        }
+                    } else if (remembered != null) {
+                        country = remembered.code();
+                        source = Source.REMEMBERED;
+                    } else if (!defaultCountry.isEmpty()) {
+                        country = defaultCountry;
+                        source = Source.DEFAULT_COUNTRY;
+                    } else {
+                        country = UNKNOWN;
+                        source = Source.UNDETECTED;
                     }
-                    if (online.contains(id)) {
-                        players.put(id, country);
+                    if (online.contains(id) && !overrides.contains(id)) {
+                        assign(id, country, source);
                         count(id, country);
                     }
                     ensure(country);
@@ -250,15 +283,33 @@ final class FlagManager {
     void forget(UUID id) {
         online.remove(id);
         players.remove(id);
+        sources.remove(id);
+    }
+
+    private void assign(UUID id, String code, Source source) {
+        players.put(id, code);
+        sources.put(id, source);
     }
 
     String tag(UUID id) {
-        String code = id == null ? null : players.get(id);
+        String code = id == null || hidden.contains(id) ? null : players.get(id);
         String tag = code == null ? null : tags.get(code);
         if (tag == null) {
             tag = tags.get(UNKNOWN);
         }
         return tag == null ? fallbackText : tag;
+    }
+
+    String countryCode(UUID id) {
+        if (id == null || hidden.contains(id)) {
+            return UNKNOWN;
+        }
+        String code = players.get(id);
+        return code == null ? UNKNOWN : code;
+    }
+
+    String countryName(UUID id) {
+        return Countries.name(countryCode(id));
     }
 
     private String buildTag(String hash) {
@@ -285,59 +336,125 @@ final class FlagManager {
         }
     }
 
-    List<String> topLines(String period) {
-        int days;
-        String label;
-        switch (period) {
-            case "day", "today" -> {
-                days = 1;
-                label = "today";
-            }
-            case "week" -> {
-                days = 7;
-                label = "last 7 days";
-            }
-            case "month" -> {
-                days = 30;
-                label = "last 30 days";
-            }
-            case "all" -> {
-                days = Stats.KEEP_DAYS;
-                label = "all time";
-            }
-            default -> {
-                return List.of("Usage: /onlyflags top [day|week|month|all]");
-            }
+    List<Stats.Entry> statsFor(Period period) {
+        return stats.top(period.days);
+    }
+
+    String textureHash(String code) {
+        return hashes.get(code);
+    }
+
+    List<String> topLines(String periodName) {
+        Period period = Period.parse(periodName);
+        if (period == null) {
+            return List.of("Usage: /onlyflags top [day|week|month|all]");
         }
-        List<Stats.Entry> entries = stats.top(days);
-        int total = 0;
-        for (Stats.Entry entry : entries) {
-            total += entry.count();
-        }
+        List<Stats.Entry> entries = statsFor(period);
+        int total = MenuModel.total(entries);
         if (total == 0) {
-            return List.of("No statistics for " + label + " yet.");
+            return List.of("No statistics for " + period.label + " yet.");
         }
+        List<MenuModel.Row> rows = MenuModel.rows(entries, 10);
         List<String> out = new ArrayList<>();
-        out.add("Top countries, " + label + " (each player counted once per day, UTC):");
-        int shown = Math.min(10, entries.size());
-        for (int i = 0; i < shown; i++) {
-            Stats.Entry entry = entries.get(i);
+        out.add("Top countries, " + period.label + " (each player counted once per day, UTC):");
+        for (MenuModel.Row row : rows) {
             out.add(String.format(Locale.ROOT, "%d. %s - %d (%.0f%%)",
-                    i + 1, countryName(entry.code()), entry.count(), 100.0 * entry.count() / total));
+                    row.rank(), Countries.display(row.code()), row.count(), row.percent()));
         }
-        if (entries.size() > shown) {
-            out.add("... and " + (entries.size() - shown) + " more");
+        if (entries.size() > rows.size()) {
+            out.add("... and " + (entries.size() - rows.size()) + " more");
         }
         out.add("Total: " + total);
         return out;
     }
 
-    private static String countryName(String code) {
-        if (UNKNOWN.equals(code)) {
-            return "Unknown";
+    String setOverride(UUID id, String raw) {
+        String code = Countries.normalize(raw);
+        if (code == null) {
+            return null;
         }
-        String name = Locale.of("", code).getDisplayCountry(Locale.ENGLISH);
-        return name.isBlank() || name.equals(code) ? code : name + " (" + code + ")";
+        overrides.put(id, code);
+        if (online.contains(id)) {
+            assign(id, code, Source.OVERRIDE);
+        }
+        ensure(code);
+        saveAsync(overrides);
+        return code;
+    }
+
+    boolean clearOverride(UUID id) {
+        boolean removed = overrides.remove(id);
+        if (removed) {
+            saveAsync(overrides);
+        }
+        return removed;
+    }
+
+    String overrideOf(UUID id) {
+        return overrides.get(id);
+    }
+
+    boolean setHidden(UUID id, boolean hide) {
+        boolean changed = hide ? hidden.put(id, "1") : hidden.remove(id);
+        if (changed) {
+            saveAsync(hidden);
+        }
+        return changed;
+    }
+
+    boolean isHidden(UUID id) {
+        return hidden.contains(id);
+    }
+
+    List<String> describe(UUID id) {
+        List<String> out = new ArrayList<>();
+        String code = players.get(id);
+        String forced = overrides.get(id);
+        if (code == null) {
+            out.add("Not tracked: the player is offline or still being detected.");
+            if (forced != null) {
+                out.add("Override saved: " + Countries.display(forced));
+            }
+        } else {
+            out.add("Country: " + Countries.display(code));
+            out.add("Source: " + sourceLabel(sources.get(id)));
+            out.add("Flag texture: " + textureState(code));
+        }
+        out.add("Shown in TAB: " + (hidden.contains(id) ? "no (hidden by the player)" : "yes"));
+        return out;
+    }
+
+    private String textureState(String code) {
+        if (hashes.containsKey(code)) {
+            return "ready";
+        }
+        if (pending.contains(code)) {
+            return "being generated";
+        }
+        if (givenUp.containsKey(code)) {
+            return "failed (fallback head shown)";
+        }
+        return "not requested yet";
+    }
+
+    private static String sourceLabel(Source source) {
+        if (source == null) {
+            return "unknown";
+        }
+        return switch (source) {
+            case OVERRIDE -> "manual override";
+            case DETECTED -> "detected from the player's IP";
+            case REMEMBERED -> "remembered from an earlier visit";
+            case DEFAULT_COUNTRY -> "default-country (could not be detected)";
+            case UNDETECTED -> "could not be detected";
+        };
+    }
+
+    private void saveAsync(UuidStore store) {
+        try {
+            io.execute(store::save);
+        } catch (RejectedExecutionException ignored) {
+        }
     }
 
     private void ensure(String code) {
@@ -366,6 +483,8 @@ final class FlagManager {
             }
             saveKnown();
             stats.save();
+            overrides.save();
+            hidden.save();
         } catch (Exception e) {
             log.log(Level.WARNING, "Maintenance task failed", e);
         }

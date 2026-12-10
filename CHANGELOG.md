@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.0
+
+### Added
+- **Admin tools.** `/onlyflags lookup <player|uuid>` shows a player's country, where it came from (detected, remembered, manual override or default) and the state of their flag texture. `/onlyflags set <player|uuid> <CC>` fixes a wrong country, for example when a VPN is detected, and `/onlyflags reset <player|uuid>` removes it. Overrides are permanent and stored in `overrides.properties`.
+- **Text placeholders.** `%onlyflags_country%` (for example "Poland") and `%onlyflags_code%` (for example "PL"), for scoreboards, chat formats and menus. Players without a known country show "Unknown" and "XX".
+- **Hide my flag.** Players can use `/onlyflags hide` and `/onlyflags show`. A hidden player shows the neutral head, "Unknown" and "XX" in every placeholder. Permission: `onlyflags.hide` (everyone by default).
+- **Top-countries menu.** `/onlyflags menu [day|week|month|all]` opens a chest menu with each country's flag head, player count and share. The buttons at the bottom switch the period. Permission: `onlyflags.menu` (operators by default).
+- **Update checker.** Checks Modrinth every 12 hours and tells players with `onlyflags.update` when a new version is out. Only the plugin version is sent. Turn it off with `update-checker: false`.
+
+### Notes
+- Hiding a flag only changes what is displayed. The country is still detected from the IP when the player joins, and the anonymous statistics still count them.
+- New permissions: `onlyflags.menu`, `onlyflags.update` and `onlyflags.hide`, all included in `onlyflags.admin`. `/onlyflags` itself no longer needs a permission, and each subcommand checks its own.
+
+### Updating from 1.2.2
+1. Replace the JAR and restart.
+2. `config.yml` is updated automatically and your settings are kept.
+3. New files `overrides.properties` and `hidden.properties` are created when first needed. Nothing existing is changed.
+
 ## 1.2.2
 
 Updates from 1.1.1. This release includes everything from 1.2.0, 1.2.1 and 1.2.2.
