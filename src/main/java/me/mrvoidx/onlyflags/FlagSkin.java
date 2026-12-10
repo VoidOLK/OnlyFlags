@@ -10,6 +10,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Locale;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageWriter;
@@ -19,9 +20,13 @@ import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 final class FlagSkin {
-    private static final int FACE_X = 8;
-    private static final int HAT_X = 40;
-    private static final int FACE_Y = 8;
+
+    static final int RENDER_VERSION = 2;
+
+    private static final int[][] FACES = {{8, 0}, {16, 0}, {0, 8}, {8, 8}, {16, 8}, {24, 8}};
+    private static final int OVERLAY_OFFSET = 32;
+    private static final int BINS = 4096;
+    private static final double EMBLEM_SHARE = 0.4;
 
     private static final String[] UNKNOWN_ART = {
             "oooooooo",
@@ -39,7 +44,7 @@ final class FlagSkin {
 
     static byte[] forCountry(HttpClient http, String code) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(
-                        URI.create("https://flagcdn.com/w160/" + code.toLowerCase(Locale.ROOT) + ".png"))
+                        URI.create("https://flagcdn.com/w320/" + code.toLowerCase(Locale.ROOT) + ".png"))
                 .timeout(Duration.ofSeconds(15))
                 .header("User-Agent", OnlyFlags.USER_AGENT)
                 .GET().build();
@@ -84,28 +89,77 @@ final class FlagSkin {
         return toSkin(tile);
     }
 
+    private static int bin(int argb) {
+        return (((argb >> 20) & 0xF) << 8) | (((argb >> 12) & 0xF) << 4) | ((argb >> 4) & 0xF);
+    }
+
     private static int[] tile(BufferedImage src) {
         int w = src.getWidth();
         int h = src.getHeight();
+
+        int[] overall = new int[BINS];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                overall[bin(src.getRGB(x, y))]++;
+            }
+        }
+        int background = 0;
+        for (int i = 1; i < BINS; i++) {
+            if (overall[i] > overall[background]) {
+                background = i;
+            }
+        }
+
+        int[] count = new int[BINS];
+        long[] red = new long[BINS];
+        long[] green = new long[BINS];
+        long[] blue = new long[BINS];
         int[] out = new int[64];
+
         for (int ty = 0; ty < 8; ty++) {
             int y0 = ty * h / 8;
             int y1 = Math.max(y0 + 1, (ty + 1) * h / 8);
             for (int tx = 0; tx < 8; tx++) {
                 int x0 = tx * w / 8;
                 int x1 = Math.max(x0 + 1, (tx + 1) * w / 8);
-                long r = 0, g = 0, b = 0;
-                int n = 0;
+                Arrays.fill(count, 0);
+                Arrays.fill(red, 0);
+                Arrays.fill(green, 0);
+                Arrays.fill(blue, 0);
+                int pixels = 0;
                 for (int y = y0; y < y1; y++) {
                     for (int x = x0; x < x1; x++) {
                         int argb = src.getRGB(x, y);
-                        r += (argb >> 16) & 0xFF;
-                        g += (argb >> 8) & 0xFF;
-                        b += argb & 0xFF;
-                        n++;
+                        int b = bin(argb);
+                        count[b]++;
+                        red[b] += (argb >> 16) & 0xFF;
+                        green[b] += (argb >> 8) & 0xFF;
+                        blue[b] += argb & 0xFF;
+                        pixels++;
                     }
                 }
-                out[ty * 8 + tx] = 0xFF000000 | ((int) (r / n) << 16) | ((int) (g / n) << 8) | (int) (b / n);
+                int best = 0;
+                for (int i = 1; i < BINS; i++) {
+                    if (count[i] > count[best]) {
+                        best = i;
+                    }
+                }
+                if (best == background) {
+                    int other = -1;
+                    for (int i = 0; i < BINS; i++) {
+                        if (i != background && count[i] > 0 && (other < 0 || count[i] > count[other])) {
+                            other = i;
+                        }
+                    }
+                    if (other >= 0 && count[other] >= EMBLEM_SHARE * pixels) {
+                        best = other;
+                    }
+                }
+                int n = count[best];
+                out[ty * 8 + tx] = 0xFF000000
+                        | ((int) (red[best] / n) << 16)
+                        | ((int) (green[best] / n) << 8)
+                        | (int) (blue[best] / n);
             }
         }
         return out;
@@ -126,10 +180,13 @@ final class FlagSkin {
                 skin.setRGB(x, y, average);
             }
         }
-        for (int ty = 0; ty < 8; ty++) {
-            for (int tx = 0; tx < 8; tx++) {
-                skin.setRGB(FACE_X + tx, FACE_Y + ty, tile[ty * 8 + tx]);
-                skin.setRGB(HAT_X + tx, FACE_Y + ty, tile[ty * 8 + tx]);
+        for (int[] face : FACES) {
+            for (int ty = 0; ty < 8; ty++) {
+                for (int tx = 0; tx < 8; tx++) {
+                    int color = tile[ty * 8 + tx];
+                    skin.setRGB(face[0] + tx, face[1] + ty, color);
+                    skin.setRGB(face[0] + OVERLAY_OFFSET + tx, face[1] + ty, color);
+                }
             }
         }
         ByteArrayOutputStream out = new ByteArrayOutputStream();

@@ -6,6 +6,7 @@ import java.net.InetSocketAddress;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -46,6 +47,7 @@ final class FlagManager {
     private static final long COUNTRY_TTL_MS = TimeUnit.DAYS.toMillis(7);
     private static final long COUNTRY_PRUNE_MS = TimeUnit.DAYS.toMillis(90);
     private static final long PERMANENT = Long.MAX_VALUE;
+    private static final String RENDER_KEY = "_render";
 
     private record Known(String code, long at) {
     }
@@ -585,6 +587,16 @@ final class FlagManager {
             log.warning("Could not read cache.properties: " + e.getMessage());
             return;
         }
+        String rendered = props.getProperty(RENDER_KEY);
+        if (rendered == null || !rendered.trim().equals(String.valueOf(FlagSkin.RENDER_VERSION))) {
+            try {
+                Files.copy(cacheFile, cacheFile.resolveSibling("cache.old.properties"), StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                log.warning("Could not back up the old flag cache: " + e.getMessage());
+            }
+            log.info("Flag rendering was improved. Textures are regenerated as needed; the old cache is saved as cache.old.properties.");
+            return;
+        }
         for (String key : props.stringPropertyNames()) {
             String value = props.getProperty(key).trim();
             if (HASH.matcher(value).matches()) {
@@ -598,6 +610,7 @@ final class FlagManager {
     private void saveCache() {
         Properties props = new Properties();
         props.putAll(hashes);
+        props.setProperty(RENDER_KEY, String.valueOf(FlagSkin.RENDER_VERSION));
         try {
             PropertiesIo.save(cacheFile, props, "OnlyFlags texture cache (country = texture hash). Delete a line to regenerate it.");
         } catch (IOException e) {

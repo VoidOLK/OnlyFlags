@@ -1,7 +1,7 @@
 package me.mrvoidx.onlyflags;
 
-import java.nio.charset.StandardCharsets;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -23,7 +23,9 @@ final class Menu {
     static final int COUNTRY_SLOTS = 36;
     static final int SLOT_CLOSE = 53;
 
-    private static final String TITLE = "§6§lOnlyFlags §8» §eTop Countries";
+    private static final String TITLE = "§8§lTop Countries";
+    private static final String RULE = "§8§m                        ";
+    private static final int BAR_LENGTH = 12;
     private static final int[] PERIOD_SLOTS = {46, 47, 48, 49};
     private static final Period[] PERIODS = {Period.DAY, Period.WEEK, Period.MONTH, Period.ALL};
     private static final Material[] PERIOD_ICONS = {Material.SUNFLOWER, Material.CLOCK, Material.MAP, Material.NETHER_STAR};
@@ -82,21 +84,37 @@ final class Menu {
             inventory.setItem(i, countryItem(rows.get(i), manager));
         }
         if (rows.isEmpty()) {
-            inventory.setItem(22, simple(Material.PAPER, "§cNo data yet",
-                    List.of("§7Nobody was counted for", "§7" + holder.period.label + " yet.")));
+            inventory.setItem(22, simple(Material.PAPER, "§7No data yet",
+                    List.of("§8Nothing was counted", "§8for " + holder.period.label + ".")));
         }
         for (int slot = 45; slot < SIZE; slot++) {
-            inventory.setItem(slot, simple(Material.GRAY_STAINED_GLASS_PANE, " ", List.of()));
+            inventory.setItem(slot, simple(Material.BLACK_STAINED_GLASS_PANE, " ", List.of()));
         }
         for (int i = 0; i < PERIODS.length; i++) {
             boolean selected = PERIODS[i] == holder.period;
-            List<String> lore = selected
-                    ? List.of("§7Players counted: §a" + total, "§8(each player once per day, UTC)")
-                    : List.of("§7Click to show this period");
-            inventory.setItem(PERIOD_SLOTS[i], simple(PERIOD_ICONS[i],
-                    (selected ? "§a§l▶ " : "§e") + PERIODS[i].title, lore));
+            inventory.setItem(PERIOD_SLOTS[i], selected
+                    ? simple(PERIOD_ICONS[i], "§a§l" + PERIODS[i].title,
+                            List.of(RULE, "§7Players counted §f" + total, "§8Once per player per day, UTC"))
+                    : simple(PERIOD_ICONS[i], "§f" + PERIODS[i].title, List.of("§8Click to view")));
         }
         inventory.setItem(SLOT_CLOSE, simple(Material.BARRIER, "§cClose", List.of()));
+    }
+
+    private static String rankColor(int rank) {
+        return switch (rank) {
+            case 1 -> "§6";
+            case 2 -> "§f";
+            case 3 -> "§c";
+            default -> "§7";
+        };
+    }
+
+    private static String bar(double percent) {
+        int filled = (int) Math.round(percent / 100.0 * BAR_LENGTH);
+        if (percent > 0 && filled == 0) {
+            filled = 1;
+        }
+        return "§a" + "█".repeat(filled) + "§8" + "█".repeat(BAR_LENGTH - filled);
     }
 
     private static ItemStack countryItem(MenuModel.Row row, FlagManager manager) {
@@ -116,10 +134,12 @@ final class Menu {
             }
         }
         List<String> lore = new ArrayList<>();
-        lore.add("§7Country code: §f" + row.code());
-        lore.add("§7Players: §a" + row.count());
-        lore.add(String.format(Locale.ROOT, "§7Share: §a%.1f%%", row.percent()));
-        meta.setDisplayName("§e§l#" + row.rank() + " §f§l" + row.name());
+        lore.add(RULE);
+        lore.add("§7Rank " + rankColor(row.rank()) + "#" + row.rank());
+        lore.add("§7Players §f" + row.count());
+        lore.add(String.format(Locale.ROOT, "§7Share §f%.1f%%", row.percent()));
+        lore.add(bar(row.percent()));
+        meta.setDisplayName("§b§l" + row.name());
         meta.setLore(lore);
         item.setItemMeta(meta);
         return item;

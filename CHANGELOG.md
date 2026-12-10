@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.0
+
+### Improved
+- **Sharper, cleaner flag heads.** Flags are now drawn with their real, pure colors instead of blended averages, so stripes stay crisp and emblems such as the Japanese disc stay visible. A higher-resolution flag image is used as the source.
+- **Flag on every side.** The flag is painted on all six faces of the head, so heads in the menu look like clean flag blocks from any angle instead of showing a dull grey top and sides.
+- **New menu design.** A dark frame, a new color scheme and shorter wording, gold, silver and red rank colors for the top three, a share bar for every country, and a clearer period selector.
+
+### Updating from 1.3.0
+- Flag textures are regenerated automatically as players join, with one MineSkin upload per country. Your old cache is kept as `cache.old.properties`. Until a country's new texture is ready, its players show the neutral grey head.
+- To refresh many countries at once, list them under `pregenerate`. A MineSkin API key is recommended.
+
+### Notes
+- Minecraft always draws player heads as 3D cubes in inventory slots. A flat flag icon would need a resource pack with custom item models.
+
 ## 1.3.0
 
 ### Added
