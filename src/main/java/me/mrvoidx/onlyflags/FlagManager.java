@@ -587,15 +587,17 @@ final class FlagManager {
             log.warning("Could not read cache.properties: " + e.getMessage());
             return;
         }
-        String rendered = props.getProperty(RENDER_KEY);
-        if (rendered == null || !rendered.trim().equals(String.valueOf(FlagSkin.RENDER_VERSION))) {
+        String version = props.getProperty(RENDER_KEY, "1").trim();
+        boolean migrated = false;
+        if (!version.equals(String.valueOf(FlagSkin.RENDER_VERSION))) {
             try {
-                Files.copy(cacheFile, cacheFile.resolveSibling("cache.old.properties"), StandardCopyOption.REPLACE_EXISTING);
+                Files.copy(cacheFile, cacheFile.resolveSibling("cache.v" + version + ".properties"),
+                        StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException e) {
-                log.warning("Could not back up the old flag cache: " + e.getMessage());
+                log.warning("Could not back up the flag cache: " + e.getMessage());
             }
-            log.info("Flag rendering was improved. Textures are regenerated as needed; the old cache is saved as cache.old.properties.");
-            return;
+            props = classicBackup();
+            migrated = true;
         }
         for (String key : props.stringPropertyNames()) {
             String value = props.getProperty(key).trim();
@@ -604,7 +606,30 @@ final class FlagManager {
             }
         }
         rebuildTags();
+        if (migrated) {
+            log.info("The flag cache came from a different rendering. " + hashes.size()
+                    + " classic flag texture(s) were restored; missing ones are generated as needed.");
+            if (!hashes.isEmpty()) {
+                saveCache();
+            }
+            return;
+        }
         log.info("Loaded " + hashes.size() + " cached flag texture(s).");
+    }
+
+    private Properties classicBackup() {
+        Path backup = cacheFile.resolveSibling("cache.old.properties");
+        if (Files.exists(backup)) {
+            try {
+                Properties old = PropertiesIo.load(backup);
+                if (old.getProperty(RENDER_KEY, "1").trim().equals(String.valueOf(FlagSkin.RENDER_VERSION))) {
+                    return old;
+                }
+            } catch (IOException e) {
+                log.warning("Could not read cache.old.properties: " + e.getMessage());
+            }
+        }
+        return new Properties();
     }
 
     private void saveCache() {

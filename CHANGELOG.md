@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.1
+
+### Changed
+- **Classic flag heads are back.** The sharper rendering from 1.4.0 has been removed. Flags are drawn exactly as in 1.3.0 and earlier.
+- Your original flag textures are restored automatically from the backup that 1.4.0 made, so nothing has to be regenerated. The 1.4.0 textures are kept as `cache.v2.properties`.
+
+### Kept from 1.4.0
+- The redesigned top-countries menu: new colors and wording, rank colors for the top three, and a share bar for every country.
+
+### Updating from 1.4.0
+- Replace the JAR and restart. If you never ran 1.4.0, nothing changes for you.
+
 ## 1.4.0
 
 ### Improved

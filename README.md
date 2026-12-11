@@ -51,7 +51,7 @@ Unknown or hidden players show the neutral head, `Unknown` and `XX`.
 
 ## How it works
 - On join, the player's IP is resolved to a country asynchronously (api.country.is, with get.geojs.io as backup).
-- The flag from flagcdn.com is reduced to an 8x8 image using the dominant color of each cell, so colors stay pure and edges crisp. It is painted on every face of a 64x64 skin and uploaded once per country to MineSkin. The texture hash is stored in `plugins/OnlyFlags/cache.properties`, and the cache is rebuilt automatically when the rendering changes.
+- The flag from flagcdn.com is scaled to an 8x8 face on a 64x64 skin and uploaded once per country to MineSkin. The texture hash is stored in `plugins/OnlyFlags/cache.properties`.
 - `%onlyflags_flag%` returns a `<head_texture:HASH>` tag that TAB renders as a real player head.
 - Until a country's texture is ready, or if it fails, a neutral grey head is shown so names stay aligned. Failed flags are retried every 30 minutes.
 - Network and file work never runs on the main thread, and the placeholders are in-memory lookups.
