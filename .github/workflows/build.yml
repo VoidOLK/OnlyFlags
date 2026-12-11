@@ -18,7 +18,7 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Build
-        run: mvn -B -ntp clean package
+        run: bash .github/scripts/build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: OnlyFlags

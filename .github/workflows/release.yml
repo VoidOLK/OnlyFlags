@@ -39,7 +39,7 @@ jobs:
           fi
 
       - name: Build
-        run: mvn -B -ntp clean package
+        run: bash .github/scripts/build.sh
 
       - uses: softprops/action-gh-release@v2
         with:
