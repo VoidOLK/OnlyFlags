@@ -10,6 +10,7 @@ Display country flags alongside player names, allowing everyone to see the diffe
 
 ## In-Game Flag Display
 <img width="637" height="449" alt="image" src="https://github.com/user-attachments/assets/ba9609d7-3785-4095-a68d-8150bbbef291" />
+
 See how the flag head appears above an individual player in-game.
 
 ## All Flags Preview
