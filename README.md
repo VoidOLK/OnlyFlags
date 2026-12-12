@@ -5,6 +5,7 @@ Displays players' country flags as custom player heads in the TAB list.
 ## 📸 See OnlyFlags in Action
 Country Flags in the Player List:
 <img width="834" height="458" alt="image" src="https://github.com/user-attachments/assets/efc30983-1141-46f9-b060-719d73900f63" />
+
 Display country flags alongside player names, allowing everyone to see the different nationalities represented on your server.
 
 ## In-Game Flag Display
