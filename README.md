@@ -2,6 +2,18 @@
 
 Displays players' country flags as custom player heads in the TAB list.
 
+## 📸 See OnlyFlags in Action
+Country Flags in the Player List:
+<img width="834" height="458" alt="image" src="https://github.com/user-attachments/assets/efc30983-1141-46f9-b060-719d73900f63" />
+Display country flags alongside player names, allowing everyone to see the different nationalities represented on your server.
+
+## In-Game Flag Display
+<img width="637" height="449" alt="image" src="https://github.com/user-attachments/assets/ba9609d7-3785-4095-a68d-8150bbbef291" />
+See how the flag head appears above an individual player in-game.
+
+## All Flags Preview
+<img width="1056" height="1302" alt="image" src="https://github.com/user-attachments/assets/523d24db-5b5c-4128-8639-d7998d828907" />
+
 ## Requirements
 - Paper / Spigot / Folia 1.21 through 26.x (built for Java 21, also runs on Java 25)
 - PlaceholderAPI and TAB
