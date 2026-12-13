@@ -86,6 +86,22 @@ Supported (`folia-supported: true`). The plugin never uses the Bukkit scheduler 
 ## Updating
 Replace the JAR and restart. When a new version adds config options, `config.yml` is rewritten with the latest layout and comments, your values are kept, and the previous file is saved as `config.old.yml`.
 
+## Project structure
+```
+me.mrvoidx.onlyflags
+├── OnlyFlags, PlayerListener   plugin entry point, join and quit handling
+├── core/      FlagService (tracking and lookups), Settings, Background (threads)
+├── flag/      FlagSkin (image to skin), TextureCache, TextureQueue (MineSkin generation)
+├── player/    Players (countries, overrides, hidden flags, remembered countries)
+├── stats/     Stats (daily counters), Period
+├── menu/      top-countries chest menu
+├── net/       GeoIp, MineSkinClient, UpdateChecker, Http
+├── command/   /onlyflags command and its reports
+├── papi/      PlaceholderAPI expansion
+├── country/   ISO codes and names
+└── storage/   atomic file helpers, UUID store, config updater
+```
+
 ## Build
 `mvn clean package` produces `target/OnlyFlags-<version>.jar`.
 

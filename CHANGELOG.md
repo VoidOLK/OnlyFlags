@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.2
+
+### Improved
+- Lower overhead: a running plugin now keeps 3 background threads instead of 6, and uses a single shared HTTP client. Lookup threads exit on their own after 30 seconds without work.
+- The code is reorganized into focused packages instead of one large class. Commands, placeholders, permissions, config options and data files are unchanged.
+- Placeholder speed is unchanged, about 8 nanoseconds per call.
+
+### Updating from 1.4.1
+- Replace the JAR and restart. Nothing else changes.
+
 ## 1.4.1
 
 ### Changed
